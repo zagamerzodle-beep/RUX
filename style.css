@@ -318,4 +318,70 @@ main {
 .cell.valid-portal:hover {
     background: #7045a8;
 }
+.controls {
+    display: flex;
+    justify-content: center;
+    flex-wrap: wrap;
+    gap: 10px;
+    margin-top: 20px;
+}
 
+.mode-button {
+    background: #30384c;
+    color: white;
+    border: 2px solid #596176;
+}
+
+.mode-button.active {
+    background: #eab308;
+    color: #10131b;
+    border-color: #eab308;
+}
+
+.wall-marker {
+    position: absolute;
+    background: #eab308;
+    z-index: 5;
+    pointer-events: none;
+    border-radius: 3px;
+}
+
+.wall-marker.horizontal {
+    width: 100%;
+    height: 6px;
+}
+
+.wall-marker.vertical {
+    width: 6px;
+    height: 100%;
+}
+/* WALL PLACEMENT */
+.wall-hit {
+    position: absolute;
+    z-index: 5;
+    cursor: crosshair;
+}
+
+.wall-hit.horizontal {
+    width: 100%;
+    height: 12px;
+    left: 0;
+    bottom: -6px;
+}
+
+.wall-hit.vertical {
+    width: 12px;
+    height: 100%;
+    top: 0;
+    right: -6px;
+}
+
+.wall-hit.wall-player-1 {
+    background: #3985ff;
+    box-shadow: 0 0 5px #3985ff;
+}
+
+.wall-hit.wall-player-2 {
+    background: #f04462;
+    box-shadow: 0 0 5px #f04462;
+}

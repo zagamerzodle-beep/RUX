@@ -16,9 +16,25 @@ let connection = null;
 let isHost = false;
 let isOnline = false;
 let processingRemoteMove = false;
+// PLAYER ACTION MODE
+let actionMode = "move";
 
 let game = {
     turn: 1,
+
+    walls: {
+        // Between rows: 8 × 9 possible wall positions
+        horizontal: Array.from(
+            { length: SIZE - 1 },
+            () => Array(SIZE).fill(0)
+        ),
+
+        // Between columns: 9 × 8 possible wall positions
+        vertical: Array.from(
+            { length: SIZE },
+            () => Array(SIZE - 1).fill(0)
+        )
+    },
 
     p1: {
         row: 8,
@@ -46,7 +62,23 @@ let game = {
 };
 
 const board = document.getElementById("board");
+const moveModeButton =
+    document.getElementById("move-mode-button");
 
+const wallModeButton =
+    document.getElementById("wall-mode-button");
+
+moveModeButton.addEventListener("click", () => {
+    actionMode = "move";
+    moveModeButton.classList.add("active");
+    wallModeButton.classList.remove("active");
+});
+
+wallModeButton.addEventListener("click", () => {
+    actionMode = "wall";
+    wallModeButton.classList.add("active");
+    moveModeButton.classList.remove("active");
+});
 // ===================================
 // PLAYER FUNCTIONS
 // ===================================
@@ -66,11 +98,180 @@ function isOccupied(row, col) {
     );
 }
 
+
 function isOpponentSquare(row, col) {
     const opponent = getOpponent();
-
     return opponent.row === row && opponent.col === col;
 }
+
+// ===================================
+// WALL SYSTEM
+// ===================================
+
+function placeWall(type, row, col) {
+    if (game.gameOver || isAnimating || portalPending) return;
+    if (actionMode !== "wall" && !processingRemoteMove) return;
+
+    // GUEST REQUESTS HOST TO PLACE WALL
+    if (isOnline && !isHost && !processingRemoteMove) {
+        if (game.turn !== 2 || !connection) return;
+
+        connection.send({
+            type: "wall",
+            wallType: type,
+            row: row,
+            col: col
+        });
+
+        return;
+    }
+
+    if (isOnline && isHost && game.turn === 2 &&
+        !processingRemoteMove) return;
+
+    const player = game.turn;
+
+    if (type === "horizontal") {
+        if (row < 0 || row >= SIZE - 1 ||
+            col < 0 || col >= SIZE) return;
+
+        if (game.walls.horizontal[row][col] !== 0) return;
+
+        game.walls.horizontal[row][col] = player;
+    } 
+    else if (type === "vertical") {
+        if (row < 0 || row >= SIZE ||
+            col < 0 || col >= SIZE - 1) return;
+
+        if (game.walls.vertical[row][col] !== 0) return;
+
+        game.walls.vertical[row][col] = player;
+    } 
+    else {
+        return;
+    }
+
+   game.message = `Player ${player} built a wall!`;
+
+// CHECK FOR ENCLOSURE
+const enclosureTriggered = checkForEnclosure(player);
+
+actionMode = "move";
+moveModeButton.classList.add("active");
+wallModeButton.classList.remove("active");
+
+// SWITCH TURN UNLESS THE GAME ENDED
+if (!game.gameOver) {
+    game.turn = game.turn === 1 ? 2 : 1;
+}
+
+renderBoard();
+sendGameState();
+}
+    // ===================================
+// ENCLOSURE SYSTEM
+// ===================================
+
+
+function checkForEnclosure(attacker) {
+
+    const opponent = attacker === 1 ? game.p2 : game.p1;
+
+    // Check every possible rectangle
+    for (let top = 1; top < opponent.row; top++) {
+        for (let bottom = opponent.row + 1; bottom < SIZE - 1; bottom++) {
+            for (let left = 1; left < opponent.col; left++) {
+                for (let right = opponent.col + 1; right < SIZE - 1; right++) {
+
+                    let enclosed = true;
+
+                    // TOP EDGE
+                    for (let col = left; col <= right; col++) {
+                        if (game.walls.horizontal[top - 1][col] !== attacker) {
+                            enclosed = false;
+                            break;
+                        }
+                    }
+
+                    if (!enclosed) continue;
+
+                    // BOTTOM EDGE
+                    for (let col = left; col <= right; col++) {
+                        if (game.walls.horizontal[bottom][col] !== attacker) {
+                            enclosed = false;
+                            break;
+                        }
+                    }
+
+                    if (!enclosed) continue;
+
+                    // LEFT EDGE
+                    for (let row = top; row <= bottom; row++) {
+                        if (game.walls.vertical[row][left - 1] !== attacker) {
+                            enclosed = false;
+                            break;
+                        }
+                    }
+
+                    if (!enclosed) continue;
+
+                    // RIGHT EDGE
+                    for (let row = top; row <= bottom; row++) {
+                        if (game.walls.vertical[row][right] !== attacker) {
+                            enclosed = false;
+                            break;
+                        }
+                    }
+
+                    if (!enclosed) continue;
+
+                    // REMOVE ENCLOSURE WALLS
+                    for (let col = left; col <= right; col++) {
+                        game.walls.horizontal[top - 1][col] = 0;
+                        game.walls.horizontal[bottom][col] = 0;
+                    }
+
+                    for (let row = top; row <= bottom; row++) {
+                        game.walls.vertical[row][left - 1] = 0;
+                        game.walls.vertical[row][right] = 0;
+                    }
+
+                    // CHECK SHIELD
+                    if (opponent.shield) {
+                        opponent.shield = false;
+
+                        game.message =
+                            `Player ${opponent === game.p1 ? 1 : 2} blocked the enclosure with their shield!`;
+
+                    } else {
+                        opponent.row = opponent === game.p1 ? 8 : 0;
+                        opponent.col = 4;
+                        opponent.privileges = false;
+
+                        const attackerPlayer =
+                            attacker === 1 ? game.p1 : game.p2;
+
+                        attackerPlayer.checks++;
+
+                        game.message =
+                            `Player ${attacker} enclosed Player ${attacker === 1 ? 2 : 1}!`;
+
+                        if (attackerPlayer.checks >= 3) {
+                            game.gameOver = true;
+                            game.message = `PLAYER ${attacker} WINS!`;
+                        }
+                    }
+
+                    return true;
+                }
+            }
+        }
+    }
+
+    return false;
+}
+
+
 
 // ===================================
 // LEGAL MOVES
@@ -103,12 +304,14 @@ if (distance > 2) continue;
 
     return moves;
 }
+
 function getValidMoves() {
     const player = getCurrentPlayer();
     const moves = [];
+
     if (portalPending) {
-    return getPortalDestinations();
-}
+        return getPortalDestinations();
+    }
 
     for (let dr = -1; dr <= 1; dr++) {
         for (let dc = -1; dc <= 1; dc++) {
@@ -120,6 +323,56 @@ function getValidMoves() {
 
             if (row < 0 || row >= SIZE) continue;
             if (col < 0 || col >= SIZE) continue;
+
+            let blocked = false;
+
+            // HORIZONTAL MOVE
+            if (dr === 0 && dc !== 0) {
+                const wallCol = dc > 0
+                    ? player.col
+                    : player.col - 1;
+
+                blocked =
+                    game.walls.vertical[player.row][wallCol] !== 0;
+            }
+
+            // VERTICAL MOVE
+            else if (dc === 0 && dr !== 0) {
+                const wallRow = dr > 0
+                    ? player.row
+                    : player.row - 1;
+
+                blocked =
+                    game.walls.horizontal[wallRow][player.col] !== 0;
+            }
+
+            // DIAGONAL MOVE
+            else {
+                const verticalCol = dc > 0
+                    ? player.col
+                    : player.col - 1;
+
+                const horizontalRow = dr > 0
+                    ? player.row
+                    : player.row - 1;
+
+                const horizontalFirstBlocked =
+                    game.walls.vertical[player.row][verticalCol] !== 0 ||
+                    game.walls.horizontal[
+                        dr > 0 ? player.row : player.row - 1
+                    ][col] !== 0;
+
+                const verticalFirstBlocked =
+                    game.walls.horizontal[horizontalRow][player.col] !== 0 ||
+                    game.walls.vertical[row][
+                        dc > 0 ? player.col : player.col - 1
+                    ] !== 0;
+
+                blocked =
+                    horizontalFirstBlocked && verticalFirstBlocked;
+            }
+
+            if (blocked) continue;
 
             if (isOpponentSquare(row, col)) {
                 if (player.privileges) {
@@ -137,6 +390,7 @@ function getValidMoves() {
 
     return moves;
 }
+
 
 // ===================================
 // LIFE SQUARES
@@ -170,6 +424,7 @@ function claimLifeSquare(player) {
 // ===================================
 
 function movePlayer(row, col) {
+    if (actionMode !== "move") return;
     if (game.gameOver || isAnimating) return;
 
     const moves = getValidMoves();
@@ -237,7 +492,7 @@ function movePlayer(row, col) {
 
     const piece = board.children[oldIndex]?.querySelector(".rux");
     const newCell = board.children[newIndex];
-
+    
     if (!piece || !newCell) return;
 
     isAnimating = true;
@@ -429,9 +684,48 @@ if (row === portal.row && col === portal.col) {
                 cell.appendChild(piece);
             }
 
-            cell.addEventListener("click", () => {
-                movePlayer(row, col);
-            });
+            // HORIZONTAL WALL POSITION
+if (row < SIZE - 1) {
+    const wall = document.createElement("div");
+    wall.className = "wall-hit horizontal";
+
+    const owner = game.walls.horizontal[row][col];
+
+    if (owner !== 0) {
+        wall.classList.add(`wall-player-${owner}`);
+    }
+
+    wall.addEventListener("click", (event) => {
+        event.stopPropagation();
+        placeWall("horizontal", row, col);
+    });
+
+    cell.appendChild(wall);
+}
+
+// VERTICAL WALL POSITION
+if (col < SIZE - 1) {
+    const wall = document.createElement("div");
+    wall.className = "wall-hit vertical";
+
+    const owner = game.walls.vertical[row][col];
+
+    if (owner !== 0) {
+        wall.classList.add(`wall-player-${owner}`);
+    }
+
+    wall.addEventListener("click", (event) => {
+        event.stopPropagation();
+        placeWall("vertical", row, col);
+    });
+
+    cell.appendChild(wall);
+}
+
+// NORMAL CELL CLICK
+cell.addEventListener("click", () => {
+    movePlayer(row, col);
+});
 
             board.appendChild(cell);
         }
@@ -491,6 +785,9 @@ function restartGame() {
     if (isAnimating) return;
     if (isOnline && !isHost) return;
 portalPending = false;
+actionMode = "move";
+moveModeButton.classList.add("active");
+wallModeButton.classList.remove("active");
 portal = {
     row: 4,
     col: Math.floor(Math.random() * SIZE)
@@ -500,6 +797,17 @@ portalPending = false;
     game = {
         
         turn: 1,
+        walls: {
+    horizontal: Array.from(
+        { length: SIZE - 1 },
+        () => Array(SIZE).fill(0)
+    ),
+
+    vertical: Array.from(
+        { length: SIZE },
+        () => Array(SIZE - 1).fill(0)
+    )
+},
 
         p1: {
             row: 8,
@@ -551,6 +859,10 @@ function receiveGameState(data) {
     portal = data.portal;
     portalPending = data.portalPending;
 
+    actionMode = "move";
+    moveModeButton.classList.add("active");
+    wallModeButton.classList.remove("active");
+
     renderBoard();
 }
 
@@ -601,7 +913,40 @@ function setupMultiplayerConnection(conn, hosting) {
 
             processingRemoteMove = false;
         }
+// HOST RECEIVES A WALL REQUEST
+// HOST RECEIVES A WALL REQUEST
+if (isHost && data.type === "wall") {
 
+    if (game.turn !== 2 || isAnimating || portalPending) return;
+
+    if (
+        !Number.isInteger(data.row) ||
+        !Number.isInteger(data.col) ||
+        !["horizontal", "vertical"].includes(data.wallType)
+    ) return;
+
+    if (data.wallType === "horizontal") {
+        if (
+            data.row < 0 || data.row >= SIZE - 1 ||
+            data.col < 0 || data.col >= SIZE
+        ) return;
+
+        if (game.walls.horizontal[data.row][data.col] !== 0) return;
+    }
+
+    if (data.wallType === "vertical") {
+        if (
+            data.row < 0 || data.row >= SIZE ||
+            data.col < 0 || data.col >= SIZE - 1
+        ) return;
+
+        if (game.walls.vertical[data.row][data.col] !== 0) return;
+    }
+
+    processingRemoteMove = true;
+    placeWall(data.wallType, data.row, data.col);
+    processingRemoteMove = false;
+}
         // GUEST RECEIVES THE UPDATED GAME
         if (!isHost && data.type === "gameState") {
             receiveGameState(data);
