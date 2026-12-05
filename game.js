@@ -305,6 +305,7 @@ if (distance > 2) continue;
     return moves;
 }
 
+
 function getValidMoves() {
     const player = getCurrentPlayer();
     const moves = [];
@@ -333,7 +334,8 @@ function getValidMoves() {
                     : player.col - 1;
 
                 blocked =
-                    game.walls.vertical[player.row][wallCol] !== 0;
+                    game.walls.vertical[player.row][wallCol] !== 0 &&
+                    game.walls.vertical[player.row][wallCol] !== game.turn;
             }
 
             // VERTICAL MOVE
@@ -343,7 +345,8 @@ function getValidMoves() {
                     : player.row - 1;
 
                 blocked =
-                    game.walls.horizontal[wallRow][player.col] !== 0;
+                    game.walls.horizontal[wallRow][player.col] !== 0 &&
+                    game.walls.horizontal[wallRow][player.col] !== game.turn;
             }
 
             // DIAGONAL MOVE
@@ -357,19 +360,26 @@ function getValidMoves() {
                     : player.row - 1;
 
                 const horizontalFirstBlocked =
-                    game.walls.vertical[player.row][verticalCol] !== 0 ||
-                    game.walls.horizontal[
-                        dr > 0 ? player.row : player.row - 1
-                    ][col] !== 0;
+                    (
+                        game.walls.vertical[player.row][verticalCol] !== 0 &&
+                        game.walls.vertical[player.row][verticalCol] !== game.turn
+                    ) ||
+                    (
+                        game.walls.horizontal[horizontalRow][col] !== 0 &&
+                        game.walls.horizontal[horizontalRow][col] !== game.turn
+                    );
 
                 const verticalFirstBlocked =
-                    game.walls.horizontal[horizontalRow][player.col] !== 0 ||
-                    game.walls.vertical[row][
-                        dc > 0 ? player.col : player.col - 1
-                    ] !== 0;
+                    (
+                        game.walls.horizontal[horizontalRow][player.col] !== 0 &&
+                        game.walls.horizontal[horizontalRow][player.col] !== game.turn
+                    ) ||
+                    (
+                        game.walls.vertical[row][verticalCol] !== 0 &&
+                        game.walls.vertical[row][verticalCol] !== game.turn
+                    );
 
-                blocked =
-                    horizontalFirstBlocked && verticalFirstBlocked;
+                blocked = horizontalFirstBlocked && verticalFirstBlocked;
             }
 
             if (blocked) continue;
@@ -390,7 +400,6 @@ function getValidMoves() {
 
     return moves;
 }
-
 
 // ===================================
 // LIFE SQUARES
