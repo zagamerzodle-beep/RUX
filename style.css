@@ -1,0 +1,321 @@
+
+* {
+    box-sizing: border-box;
+    margin: 0;
+    padding: 0;
+}
+
+body {
+    min-height: 100vh;
+    background: #10131b;
+    color: #ffffff;
+    font-family: 'Segoe UI', sans-serif;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    padding: 30px 15px;
+}
+
+header {
+    text-align: center;
+    margin-bottom: 30px;
+}
+
+header h1 {
+    font-size: 48px;
+    letter-spacing: 12px;
+    font-weight: 900;
+}
+
+header p {
+    color: #8992a5;
+    font-size: 11px;
+    letter-spacing: 5px;
+    margin-top: 5px;
+}
+
+main {
+    width: 100%;
+    max-width: 550px;
+}
+
+.game-info {
+    display: flex;
+    gap: 12px;
+    margin-bottom: 20px;
+}
+
+.player-card {
+    flex: 1;
+    background: #1b2030;
+    padding: 15px;
+    border: 2px solid #30384c;
+    border-radius: 12px;
+    transition: border-color 0.2s;
+}
+
+.player-card.active {
+    border-color: #eab308;
+}
+
+.player-card h2 {
+    display: inline-block;
+    font-size: 15px;
+    margin-bottom: 8px;
+}
+
+.player-card p {
+    color: #aab2c3;
+    font-size: 13px;
+}
+
+.player-dot {
+    width: 10px;
+    height: 10px;
+    display: inline-block;
+    border-radius: 50%;
+    margin-right: 5px;
+}
+
+.blue {
+    background: #3985ff;
+}
+
+.red {
+    background: #f04462;
+}
+
+#turn-banner {
+    text-align: center;
+    background: #1b2030;
+    padding: 13px;
+    border-radius: 10px;
+    margin-bottom: 18px;
+    font-weight: 700;
+    color: #eab308;
+}
+
+.board {
+    width: 100%;
+    aspect-ratio: 1 / 1;
+    display: grid;
+    grid-template-columns: repeat(9, 1fr);
+    grid-template-rows: repeat(9, 1fr);
+    border: 3px solid #596176;
+    border-radius: 8px;
+    overflow: hidden;
+    background: #252c3b;
+}
+
+.cell {
+    border: 1px solid #424b60;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    position: relative;
+    cursor: pointer;
+    background: #1b2030;
+    transition: background 0.15s;
+    min-width: 0;
+    min-height: 0;
+}
+
+.cell:hover {
+    background: #303a50;
+}
+
+.cell.valid {
+    background: #244b3b;
+    cursor: pointer;
+}
+
+.cell.valid:hover {
+    background: #327557;
+}
+
+.cell.selected {
+    background: #55471c;
+}
+
+
+.rux {
+    width: 70%;
+    height: 70%;
+    border-radius: 50%;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: clamp(7px, 2vw, 13px);
+    font-weight: 900;
+    color: white;
+    z-index: 1;
+    box-shadow: 0 3px 8px #0008;
+    pointer-events: none;
+
+    transition: transform 0.35s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+
+.rux.blue-piece {
+    background: #3985ff;
+    border: 2px solid #76aaff;
+}
+
+.rux.red-piece {
+    background: #f04462;
+    border: 2px solid #ff8b9e;
+}
+
+.controls {
+    display: flex;
+    justify-content: center;
+    margin-top: 20px;
+}
+
+button {
+    background: #eab308;
+    color: #10131b;
+    border: none;
+    border-radius: 8px;
+    padding: 12px 25px;
+    font-weight: 800;
+    cursor: pointer;
+}
+
+button:hover {
+    background: #facc15;
+}
+
+@media (max-width: 400px) {
+    body {
+        padding: 20px 8px;
+    }
+
+    .player-card {
+        padding: 10px;
+    }
+}
+.cell.valid-check {
+    background: #66334b;
+    box-shadow: inset 0 0 0 3px #f04462;
+}
+
+.cell.valid-check:hover {
+    background: #91415e;
+}
+/* LIFE SQUARES */
+.cell.life-square {
+    background: #51451c;
+    box-shadow: inset 0 0 0 2px #eab308;
+}
+
+.cell.life-square:hover {
+    background: #756022;
+}
+
+.special-marker {
+    position: absolute;
+    top: 3px;
+    right: 4px;
+    color: #ffdf55;
+    font-size: clamp(9px, 2vw, 16px);
+    z-index: 2;
+    pointer-events: none;
+}
+
+#special-status {
+    text-align: center;
+    color: #eab308;
+    font-size: 13px;
+    margin-top: 12px;
+}
+
+/* RUX SIDE-BY-SIDE LAYOUT */
+main {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 230px;
+    grid-template-areas:
+        "turn players"
+        "status players"
+        "board players"
+        "controls players";
+    gap: 12px 24px;
+    max-width: 1000px;
+    margin: 0 auto;
+    align-items: start;
+}
+
+.game-info {
+    grid-area: players;
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+    width: 100%;
+}
+
+#turn-banner {
+    grid-area: turn;
+}
+
+#special-status {
+    grid-area: status;
+}
+
+#board {
+    grid-area: board;
+    width: min(100%, 65vh);
+    justify-self: center;
+}
+
+.controls {
+    grid-area: controls;
+}
+
+/* Stack everything on smaller screens */
+@media (max-width: 700px) {
+    main {
+        grid-template-columns: 1fr;
+        grid-template-areas:
+            "turn"
+            "status"
+            "board"
+            "players"
+            "controls";
+    }
+
+    .game-info {
+        flex-direction: row;
+    }
+
+    .game-info .player-card {
+        flex: 1;
+    }
+
+    #board {
+        width: min(92vw, 65vh);
+    }
+}
+
+/* PORTAL */
+.cell.portal-square {
+    background: #35205c;
+    box-shadow: inset 0 0 0 2px #a855f7;
+}
+
+.portal-marker {
+    position: absolute;
+    color: #d8b4fe;
+    font-size: clamp(20px, 3vw, 32px);
+    z-index: 1;
+    pointer-events: none;
+}
+
+.cell.valid-portal {
+    background: #503080;
+    box-shadow: inset 0 0 0 3px #c084fc;
+}
+
+.cell.valid-portal:hover {
+    background: #7045a8;
+}
+

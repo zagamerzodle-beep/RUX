@@ -1,0 +1,698 @@
+
+// ===================================
+// RUX - GAME ENGINE
+// ===================================
+
+const SIZE = 9;
+let portal = {
+    row: 4,
+    col: Math.floor(Math.random() * SIZE)
+};
+let isAnimating = false;
+let portalPending = false;
+// MULTIPLAYER
+let peer = null;
+let connection = null;
+let isHost = false;
+let isOnline = false;
+let processingRemoteMove = false;
+
+let game = {
+    turn: 1,
+
+    p1: {
+        row: 8,
+        col: 4,
+        checks: 0,
+        privileges: false,
+        shield: false
+    },
+
+    p2: {
+        row: 0,
+        col: 4,
+        checks: 0,
+        privileges: false,
+        shield: false
+    },
+
+    lifeSquares: {
+        topLeft: 2,
+        bottomRight: 2
+    },
+
+    gameOver: false,
+    message: ""
+};
+
+const board = document.getElementById("board");
+
+// ===================================
+// PLAYER FUNCTIONS
+// ===================================
+
+function getCurrentPlayer() {
+    return game.turn === 1 ? game.p1 : game.p2;
+}
+
+function getOpponent() {
+    return game.turn === 1 ? game.p2 : game.p1;
+}
+
+function isOccupied(row, col) {
+    return (
+        (game.p1.row === row && game.p1.col === col) ||
+        (game.p2.row === row && game.p2.col === col)
+    );
+}
+
+function isOpponentSquare(row, col) {
+    const opponent = getOpponent();
+
+    return opponent.row === row && opponent.col === col;
+}
+
+// ===================================
+// LEGAL MOVES
+// ===================================
+function getPortalDestinations() {
+    const moves = [];
+
+    for (let row = 0; row < SIZE; row++) {
+        for (let col = 0; col < SIZE; col++) {
+
+            if (row === portal.row && col === portal.col) continue;
+
+            const distance = Math.max(
+    Math.abs(row - portal.row),
+    Math.abs(col - portal.col)
+);
+
+if (distance > 2) continue;
+
+            if (isOccupied(row, col)) continue;
+
+            moves.push({
+                row,
+                col,
+                isCheck: false,
+                isPortal: true
+            });
+        }
+    }
+
+    return moves;
+}
+function getValidMoves() {
+    const player = getCurrentPlayer();
+    const moves = [];
+    if (portalPending) {
+    return getPortalDestinations();
+}
+
+    for (let dr = -1; dr <= 1; dr++) {
+        for (let dc = -1; dc <= 1; dc++) {
+
+            if (dr === 0 && dc === 0) continue;
+
+            const row = player.row + dr;
+            const col = player.col + dc;
+
+            if (row < 0 || row >= SIZE) continue;
+            if (col < 0 || col >= SIZE) continue;
+
+            if (isOpponentSquare(row, col)) {
+                if (player.privileges) {
+                    moves.push({ row, col, isCheck: true });
+                }
+
+                continue;
+            }
+
+            if (isOccupied(row, col)) continue;
+
+            moves.push({ row, col, isCheck: false });
+        }
+    }
+
+    return moves;
+}
+
+// ===================================
+// LIFE SQUARES
+// ===================================
+
+function claimLifeSquare(player) {
+    let square = null;
+
+    if (player.row === 0 && player.col === 0) {
+        square = "topLeft";
+    }
+
+    if (player.row === 8 && player.col === 8) {
+        square = "bottomRight";
+    }
+
+    if (!square) return;
+
+    if (player.shield) return;
+
+    if (game.lifeSquares[square] > 0) {
+        player.shield = true;
+        game.lifeSquares[square]--;
+
+        game.message = "A revive shield has been collected!";
+    }
+}
+
+// ===================================
+// PLAYER MOVEMENT
+// ===================================
+
+function movePlayer(row, col) {
+    if (game.gameOver || isAnimating) return;
+
+    const moves = getValidMoves();
+
+    const selectedMove = moves.find(move =>
+        move.row === row && move.col === col
+    );
+
+    if (!selectedMove) return;
+
+    // MULTIPLAYER TURN CONTROL
+    if (isOnline) {
+
+        // Guest sends their move to the host
+        if (!isHost) {
+            if (game.turn !== 2) return;
+
+            connection.send({
+                type: "move",
+                row: row,
+                col: col
+            });
+
+            return;
+        }
+
+        // Host cannot move during guest's turn
+        if (game.turn === 2 && !processingRemoteMove) {
+            return;
+        }
+    }
+
+    // PORTAL TELEPORT
+    if (portalPending) {
+        const player = getCurrentPlayer();
+
+        player.row = row;
+        player.col = col;
+
+        portalPending = false;
+
+        game.message = "Player teleported!";
+
+        claimLifeSquare(player);
+
+        if (game.turn === 1 && player.row === 0) {
+            player.privileges = true;
+        }
+
+        if (game.turn === 2 && player.row === 8) {
+            player.privileges = true;
+        }
+
+        game.turn = game.turn === 1 ? 2 : 1;
+
+        renderBoard();
+        sendGameState();
+        return;
+    }
+    const player = getCurrentPlayer();
+    const opponent = getOpponent();
+
+    const oldIndex = player.row * SIZE + player.col;
+    const newIndex = row * SIZE + col;
+
+    const piece = board.children[oldIndex]?.querySelector(".rux");
+    const newCell = board.children[newIndex];
+
+    if (!piece || !newCell) return;
+
+    isAnimating = true;
+    game.message = "";
+
+    const oldRect = piece.getBoundingClientRect();
+    const newRect = newCell.getBoundingClientRect();
+
+    const dx = newRect.left - oldRect.left;
+    const dy = newRect.top - oldRect.top;
+
+    const floatingPiece = piece.cloneNode(true);
+
+    floatingPiece.style.position = "fixed";
+    floatingPiece.style.left = oldRect.left + "px";
+    floatingPiece.style.top = oldRect.top + "px";
+    floatingPiece.style.width = oldRect.width + "px";
+    floatingPiece.style.height = oldRect.height + "px";
+    floatingPiece.style.margin = "0";
+    floatingPiece.style.zIndex = "1000";
+    floatingPiece.style.pointerEvents = "none";
+
+    document.body.appendChild(floatingPiece);
+    piece.style.visibility = "hidden";
+
+    const animation = floatingPiece.animate([
+        { transform: "translate(0, 0)" },
+        { transform: `translate(${dx}px, ${dy}px)` }
+    ], {
+        duration: 350,
+        easing: "cubic-bezier(0.22, 1, 0.36, 1)",
+        fill: "forwards"
+    });
+
+    animation.onfinish = () => {
+        floatingPiece.remove();
+
+        // CHECK BLOCKED BY SHIELD
+        if (selectedMove.isCheck && opponent.shield) {
+
+            opponent.shield = false;
+
+            game.message =
+                `Player ${game.turn}'s check was blocked by a shield!`;
+
+        } else {
+
+            // MOVE PLAYER
+            player.row = row;
+            player.col = col;
+
+            // SUCCESSFUL CHECK
+            if (selectedMove.isCheck) {
+
+                player.checks++;
+
+                // Return opponent to starting position
+                if (game.turn === 1) {
+                    opponent.row = 0;
+                    opponent.col = 4;
+                } else {
+                    opponent.row = 8;
+                    opponent.col = 4;
+                }
+
+                opponent.privileges = false;
+
+                if (player.checks >= 3) {
+                    game.gameOver = true;
+                }
+            }
+
+            // PORTAL ACTIVATION
+if (
+    !game.gameOver &&
+    player.row === portal.row &&
+    player.col === portal.col
+) {
+    portalPending = true;
+
+    game.message = "PORTAL! Choose your destination!";
+} else {
+
+    // COLLECT LIFE SQUARE
+    claimLifeSquare(player);
+
+    // UNLOCK CHECK PRIVILEGES
+    if (game.turn === 1 && player.row === 0) {
+        player.privileges = true;
+    }
+
+   if (game.turn === 2 && player.row === 8) {
+    player.privileges = true;
+}
+}
+
+}
+// SWITCH TURN
+if (!game.gameOver && !portalPending) {
+    game.turn = game.turn === 1 ? 2 : 1;
+}
+
+        isAnimating = false;
+renderBoard();
+sendGameState();
+    };
+}
+
+// ===================================
+// DRAW BOARD
+// ===================================
+
+function renderBoard() {
+    board.innerHTML = "";
+
+    let moves = getValidMoves();
+
+// Hide opponent's possible moves in multiplayer
+if (isOnline) {
+    if (isHost && game.turn === 2) {
+        moves = [];
+    }
+
+    if (!isHost && game.turn === 1) {
+        moves = [];
+    }
+}
+
+    for (let row = 0; row < SIZE; row++) {
+        for (let col = 0; col < SIZE; col++) {
+
+            const cell = document.createElement("div");
+            cell.className = "cell";
+// CENTRE PORTAL
+if (row === portal.row && col === portal.col) {
+    // Keep your existing portal marker code here
+    cell.classList.add("portal-square");
+
+    const marker = document.createElement("div");
+    marker.className = "portal-marker";
+    marker.textContent = "◎";
+
+    cell.appendChild(marker);
+}
+            // LIFE SQUARES
+            const isLifeSquare =
+                (row === 0 && col === 0) ||
+                (row === 8 && col === 8);
+
+            if (isLifeSquare) {
+                cell.classList.add("life-square");
+
+                const marker = document.createElement("div");
+                marker.className = "special-marker";
+                marker.textContent = "✦";
+
+                cell.appendChild(marker);
+            }
+
+            // HIGHLIGHT LEGAL MOVES
+            const validMove = moves.find(move =>
+                move.row === row && move.col === col
+            );
+
+            if (validMove) {
+                cell.classList.add("valid");
+
+                if (validMove.isCheck) {
+                    cell.classList.add("valid-check");
+                }
+                if (validMove.isPortal) {
+    cell.classList.add("valid-portal");
+}
+            }
+
+            // PLAYER 1
+            if (game.p1.row === row && game.p1.col === col) {
+                const piece = document.createElement("div");
+                piece.className = "rux blue-piece";
+        
+                cell.appendChild(piece);
+            }
+
+            // PLAYER 2
+            if (game.p2.row === row && game.p2.col === col) {
+                const piece = document.createElement("div");
+                piece.className = "rux red-piece";
+                
+                cell.appendChild(piece);
+            }
+
+            cell.addEventListener("click", () => {
+                movePlayer(row, col);
+            });
+
+            board.appendChild(cell);
+        }
+    }
+
+    updateInterface();
+}
+
+// ===================================
+// UPDATE INTERFACE
+// ===================================
+
+function updateInterface() {
+
+    document.getElementById("p1-checks").textContent =
+        game.p1.checks;
+
+    document.getElementById("p2-checks").textContent =
+        game.p2.checks;
+
+    document.getElementById("p1-privileges").textContent =
+        game.p1.privileges ? "Unlocked" : "Locked";
+
+    document.getElementById("p2-privileges").textContent =
+        game.p2.privileges ? "Unlocked" : "Locked";
+
+    document.getElementById("p1-shield").textContent =
+        game.p1.shield ? "Ready" : "No";
+
+    document.getElementById("p2-shield").textContent =
+        game.p2.shield ? "Ready" : "No";
+
+    document.getElementById("special-status").textContent =
+        `Life Squares: ${game.lifeSquares.topLeft} / 2 and ${game.lifeSquares.bottomRight} / 2 uses remaining`;
+
+    const banner = document.getElementById("turn-banner");
+
+    if (game.gameOver) {
+        banner.textContent = `PLAYER ${game.turn} WINS!`;
+    } else {
+        banner.textContent =
+            game.message || `Player ${game.turn}'s turn`;
+    }
+
+    document.getElementById("player1-card")
+        .classList.toggle("active", game.turn === 1 && !game.gameOver);
+
+    document.getElementById("player2-card")
+        .classList.toggle("active", game.turn === 2 && !game.gameOver);
+}
+
+// ===================================
+// RESTART GAME
+// ===================================
+
+function restartGame() {
+    if (isAnimating) return;
+    if (isOnline && !isHost) return;
+portalPending = false;
+portal = {
+    row: 4,
+    col: Math.floor(Math.random() * SIZE)
+};
+
+portalPending = false;
+    game = {
+        
+        turn: 1,
+
+        p1: {
+            row: 8,
+            col: 4,
+            checks: 0,
+            privileges: false,
+            shield: false
+        },
+
+        p2: {
+            row: 0,
+            col: 4,
+            checks: 0,
+            privileges: false,
+            shield: false
+        },
+
+        lifeSquares: {
+            topLeft: 2,
+            bottomRight: 2
+        },
+
+        gameOver: false,
+        message: ""
+    };
+
+    renderBoard();
+    sendGameState();
+}
+
+document.getElementById("restart-button")
+    .addEventListener("click", restartGame);
+
+function sendGameState() {
+    if (!isHost || !isOnline || !connection) return;
+
+    connection.send({
+        type: "gameState",
+        game: game,
+        portal: portal,
+        portalPending: portalPending
+    });
+}
+
+function receiveGameState(data) {
+    if (isHost || data.type !== "gameState") return;
+
+    game = data.game;
+    portal = data.portal;
+    portalPending = data.portalPending;
+
+    renderBoard();
+}
+
+
+ // ===================================
+ // RUX - MULTIPLAYER
+ // ===================================
+
+function updateConnectionStatus(message) {
+    document.getElementById("connection-status").textContent = message;
+}
+
+// SET UP CONNECTION
+function setupMultiplayerConnection(conn, hosting) {
+
+    connection = conn;
+
+    connection.on("open", () => {
+        isOnline = true;
+
+        if (hosting) {
+            updateConnectionStatus("Player 2 connected!");
+            sendGameState();
+        } else {
+            updateConnectionStatus("Connected to Player 1!");
+        }
+    });
+
+    connection.on("data", (data) => {
+
+        // HOST RECEIVES A MOVE REQUEST
+        if (isHost && data.type === "move") {
+
+            if (game.turn !== 2 || isAnimating) return;
+
+            if (
+                !Number.isInteger(data.row) ||
+                !Number.isInteger(data.col) ||
+                data.row < 0 ||
+                data.row >= SIZE ||
+                data.col < 0 ||
+                data.col >= SIZE
+            ) return;
+
+            processingRemoteMove = true;
+
+            movePlayer(data.row, data.col);
+
+            processingRemoteMove = false;
+        }
+
+        // GUEST RECEIVES THE UPDATED GAME
+        if (!isHost && data.type === "gameState") {
+            receiveGameState(data);
+        }
+    });
+
+    connection.on("close", () => {
+        isOnline = false;
+        updateConnectionStatus("Player disconnected.");
+        connection = null;
+    });
+
+    connection.on("error", (error) => {
+        updateConnectionStatus("Connection error.");
+        console.error(error);
+    });
+}
+
+
+// HOST GAME
+document.getElementById("host-button").addEventListener("click", () => {
+
+    if (peer) return;
+
+    isHost = true;
+    updateConnectionStatus("Creating room...");
+
+    const roomCode = String(
+        Math.floor(100000 + Math.random() * 900000)
+    );
+
+    peer = new Peer("rux-" + roomCode);
+
+    peer.on("open", () => {
+        document.getElementById("room-code").textContent = roomCode;
+        document.getElementById("room-code-display").hidden = false;
+
+        updateConnectionStatus("Waiting for Player 2...");
+    });
+
+    peer.on("connection", (conn) => {
+
+        if (connection) {
+            conn.close();
+            return;
+        }
+
+        setupMultiplayerConnection(conn, true);
+    });
+
+    peer.on("error", (error) => {
+        updateConnectionStatus("Connection error: " + error.type);
+        console.error(error);
+    });
+});
+
+
+// JOIN GAME
+document.getElementById("join-button").addEventListener("click", () => {
+
+    if (peer) return;
+
+    const roomCode = document
+        .getElementById("room-code-input")
+        .value.trim();
+
+    if (!/^\d{6}$/.test(roomCode)) {
+        updateConnectionStatus("Enter a valid 6-digit room code.");
+        return;
+    }
+
+    isHost = false;
+    updateConnectionStatus("Connecting to host...");
+
+    peer = new Peer();
+
+    peer.on("open", () => {
+
+        const conn = peer.connect("rux-" + roomCode);
+
+        setupMultiplayerConnection(conn, false);
+    });
+
+    peer.on("error", (error) => {
+        updateConnectionStatus("Could not join: " + error.type);
+        console.error(error);
+    });
+});
+
+// ===================================
+// START GAME
+// ===================================
+
+renderBoard();

@@ -1,0 +1,77 @@
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>RUX | Strategy Game</title>
+    <link rel="stylesheet" href="style.css">
+</head>
+
+<body>
+
+    <header>
+        <h1>RUX</h1>
+        <p>THE STRATEGY GAME</p>
+    </header>
+
+    <main>
+        <section id="multiplayer-panel">
+
+    <h2>ONLINE MULTIPLAYER</h2>
+
+    <button id="host-button">Host Game</button>
+
+    <div>
+        <input
+            id="room-code-input"
+            type="text"
+            placeholder="Enter room code"
+        >
+
+        <button id="join-button">Join Game</button>
+    </div>
+
+    <p id="connection-status">Not connected</p>
+
+    <div id="room-code-display" hidden>
+        Room Code:
+        <strong id="room-code"></strong>
+    </div>
+
+</section>
+        <section class="game-info">
+            <div class="player-card active" id="player1-card">
+    <div class="player-dot blue"></div>
+    <h2>Player 1</h2>
+    <p>Checks: <span id="p1-checks">0</span>/3</p>
+    <p>Privileges: <span id="p1-privileges">Locked</span></p>
+    <p>Shield: <span id="p1-shield">No</span></p>
+</div>
+
+            <div class="player-card" id="player2-card">
+    <div class="player-dot red"></div>
+    <h2>Player 2</h2>
+    <p>Checks: <span id="p2-checks">0</span>/3</p>
+    <p>Privileges: <span id="p2-privileges">Locked</span></p>
+    <p>Shield: <span id="p2-shield">No</span></p>
+</div>
+        </section>
+
+        <div id="turn-banner">Player 1's turn</div>
+        <div id="special-status">
+    Life Squares: 2 / 2 uses remaining each
+</div>
+
+        <div id="board" class="board"></div>
+
+        <div class="controls">
+            <button id="restart-button">Restart Game</button>
+        </div>
+    </main>
+
+    <script src="https://unpkg.com/peerjs@1.5.5/dist/peerjs.min.js"></script>
+    <script src="game.js"></script>
+
+</body>
+</html>
