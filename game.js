@@ -176,12 +176,15 @@ sendGameState();
 function checkForEnclosure(attacker) {
 
     const opponent = attacker === 1 ? game.p2 : game.p1;
-
+    console.log("ENCLOSURE CHECK:", attacker);
+console.log("Opponent position:", opponent.row, opponent.col);
+console.log("Walls:", game.walls); 
+console.log("WALL DATA:", JSON.stringify(game.walls));
     // Check every possible rectangle
-    for (let top = 1; top < opponent.row; top++) {
-        for (let bottom = opponent.row + 1; bottom < SIZE - 1; bottom++) {
-            for (let left = 1; left < opponent.col; left++) {
-                for (let right = opponent.col + 1; right < SIZE - 1; right++) {
+    for (let top = 1; top <= opponent.row; top++) {
+    for (let bottom = opponent.row; bottom < SIZE - 1; bottom++) {
+        for (let left = 1; left <= opponent.col; left++) {
+            for (let right = opponent.col; right < SIZE - 1; right++) {
 
                     let enclosed = true;
 
